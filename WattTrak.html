@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WattTrack</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eaf0f4;--panel:#fff;--ink:#14263a;--mute:#5b6b7b;--line:#cfd9e1;--amber:#e39a00;--teal:#0d7a85;--bad:#b3261e;--good:#1b7a43;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101c28;--panel:#182736;--ink:#e6edf3;--mute:#9db0c0;--line:#2b3f52;--amber:#f2b134;--teal:#4cc3cf;--bad:#ff8a80;--good:#6fd39a}}
+:root[data-theme="dark"]{--bg:#101c28;--panel:#182736;--ink:#e6edf3;--mute:#9db0c0;--line:#2b3f52;--amber:#f2b134;--teal:#4cc3cf;--bad:#ff8a80;--good:#6fd39a}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1080px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:clamp(34px,6vw,56px);margin:0;font-weight:800;letter-spacing:-.02em;line-height:1}
+h1 span{color:var(--amber)}
+.sub{color:var(--mute);margin:8px 0 24px;max-width:60ch}
+h2{font-size:20px;margin:0 0 12px}
+.grid{display:grid;grid-template-columns:1.35fr 1fr;gap:16px}
+@media(max-width:820px){.grid{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px;min-width:0}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:500;color:var(--mute);padding:4px 6px;white-space:nowrap}
+td{padding:4px 6px;border-top:1px solid var(--line)}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+input{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 7px;width:100%;min-width:60px}
+input:focus-visible,button:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+button{font:inherit;cursor:pointer;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:6px 12px}
+button.pri{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:700}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-top:12px}
+.row label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:2px;flex:1;min-width:110px}
+.big{font-size:44px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.big small{font-size:16px;font-weight:500;color:var(--mute)}
+.bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--amber)}
+.share{display:grid;grid-template-columns:110px 1fr 60px;gap:8px;align-items:center;font-size:13px;margin:6px 0}
+.note{color:var(--mute);font-size:13px}
+.ok{color:var(--good);font-weight:700}.warn{color:var(--bad);font-weight:700}
+.kpis{display:flex;gap:16px;flex-wrap:wrap;margin:8px 0}
+.kpis div{flex:1;min-width:80px}.kpis b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+svg{width:100%;height:auto;display:block}
+code{background:var(--bg);padding:1px 5px;border-radius:4px}
+</style>
+</head>
+<body>
+<main>
+<h1>Watt<span>Track</span></h1>
+<p class="sub">Add your appliances to see where your electricity goes. A linear regression model, trained right in your browser, then predicts your monthly kWh from household size, temperature and appliance load.</p>
+
+<div class="grid">
+<section>
+ <div class="card">
+  <h2>Appliance calculator</h2>
+  <div class="scroll"><table>
+   <thead><tr><th>Appliance</th><th>Watts</th><th>Hours/day</th><th class="n">Calc kWh</th><th class="n">Model kWh</th><th></th></tr></thead>
+   <tbody id="rows"></tbody>
+  </table></div>
+  <div class="row">
+   <button id="add">Add appliance</button>
+   <label>Rate per kWh (₱)<input id="rate" type="number" value="12" min="0" step="0.1"></label>
+   <label>Monthly budget (₱)<input id="budget" type="number" value="3000" min="0" step="100"></label>
+  </div>
+ </div>
+ <div class="card">
+  <h2>Highest consumers, ranked by the regression</h2>
+  <div id="shares"></div>
+  <p id="tip" class="note"></p>
+ </div>
+</section>
+
+<section>
+ <div class="card">
+  <h2>Your estimate</h2>
+  <div class="big" id="kwh">0 <small>kWh/month</small></div>
+  <div class="big" id="bill" style="margin-top:8px">₱0 <small>per month</small></div>
+  <p id="budgetMsg" style="margin:10px 0 0"></p>
+ </div>
+ <div class="card">
+  <h2>Model prediction</h2>
+  <p class="note" style="margin-top:0">Uses the hours you entered for every appliance.</p>
+  <div class="row" style="margin-top:0">
+   <label>Household size<input id="size" type="number" value="4" min="1" max="10"></label>
+   <label>Avg temp (°C)<input id="temp" type="number" value="30" min="20" max="40"></label>
+  </div>
+  <div class="big" id="pred" style="margin-top:12px">0 <small>kWh predicted</small></div>
+  <p class="note" id="predNote"></p>
+ </div>
+</section>
+</div>
+
+<div class="card">
+ <h2>Supervised linear regression</h2>
+ <p class="note" style="margin-top:0">Target: monthly kWh. Features: household size, temperature and the daily hours of each appliance you entered. The model trains on 300 simulated households (80% train, 20% test) built from your appliance list, using the normal equation <code>β = (XᵀX)⁻¹Xᵀy</code>. Each appliance’s learned coefficient shows how many kWh/month one more hour per day adds.</p>
+ <div class="grid" style="grid-template-columns:1fr 1fr">
+  <div>
+   <div class="kpis" id="kpis"></div>
+   <div class="scroll"><table id="coef"></table></div>
+   <div class="row"><button class="pri" id="retrain">Retrain with new data</button></div>
+  </div>
+  <div><svg id="plot" viewBox="0 0 360 300" role="img" aria-label="Actual versus predicted monthly kWh on test data"></svg></div>
+ </div>
+</div>
+</main>
+
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)};
+var fmt=function(n,d){return Number(n).toLocaleString('en-PH',{maximumFractionDigits:d==null?1:d})};
+var esc=function(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;')};
+var apps=[
+ {n:'Air conditioner',w:1200,h:6},{n:'Refrigerator',w:100,h:24},{n:'Ceiling fan',w:60,h:10},
+ {n:'LED lights',w:40,h:6},{n:'Television',w:100,h:5},{n:'Washing machine',w:500,h:1},
+ {n:'Rice cooker',w:700,h:1},{n:'Laptop',w:60,h:6}];
+var DAYS=30,seed=42,model=null;
+
+/* ---------- regression ---------- */
+function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function gauss(r){return Math.sqrt(-2*Math.log(1-r()))*Math.cos(2*Math.PI*r())}
+function makeData(n){
+ var r=rng(seed),d=[];
+ for(var i=0;i<n;i++){
+  var size=1+Math.floor(r()*8),temp=24+r()*11,x=[1,size,temp],y=10+8*size+2*temp;
+  apps.forEach(function(a){var hr=Math.min(24,a.h>0?r()*2*a.h:r()*3);x.push(hr);y+=a.w*hr*DAYS/1000});
+  d.push({x:x,y:y+gauss(r)*5});
+ }
+ return d;
+}
+function solve(A,b){
+ var n=b.length,M=A.map(function(row,i){return row.concat([b[i]])});
+ for(var i=0;i<n;i++){
+  var p=i;for(var k=i+1;k<n;k++)if(Math.abs(M[k][i])>Math.abs(M[p][i]))p=k;
+  var t=M[i];M[i]=M[p];M[p]=t;
+  for(var k=i+1;k<n;k++){var f=M[k][i]/M[i][i];for(var j=i;j<=n;j++)M[k][j]-=f*M[i][j]}
+ }
+ var x=new Array(n);
+ for(var i=n-1;i>=0;i--){var s=M[i][n];for(var j=i+1;j<n;j++)s-=M[i][j]*x[j];x[i]=s/M[i][i]}
+ return x;
+}
+function fit(tr){
+ var p=tr[0].x.length,A=[],b=[];
+ for(var i=0;i<p;i++){A.push(new Array(p).fill(0));b.push(0)}
+ tr.forEach(function(d){for(var i=0;i<p;i++){b[i]+=d.x[i]*d.y;for(var j=0;j<p;j++)A[i][j]+=d.x[i]*d.x[j]}});
+ for(var i=1;i<p;i++)A[i][i]+=1e-6;
+ return solve(A,b);
+}
+function predict(c,x){return x.reduce(function(s,v,i){return s+v*c[i]},0)}
+function train(){
+ if(!apps.length){model=null;return}
+ var data=makeData(300),tr=data.slice(0,240),te=data.slice(240),c=fit(tr);
+ var pr=te.map(function(d){return predict(c,d.x)}),mean=te.reduce(function(s,d){return s+d.y},0)/te.length,sse=0,sst=0,sae=0;
+ te.forEach(function(d,i){var e=d.y-pr[i];sse+=e*e;sae+=Math.abs(e);sst+=Math.pow(d.y-mean,2)});
+ model={c:c,te:te,pr:pr,r2:1-sse/sst,rmse:Math.sqrt(sse/te.length),mae:sae/te.length};
+}
+
+/* ---------- page ---------- */
+function renderRows(){
+ $('rows').innerHTML=apps.map(function(a,i){
+  return '<tr><td><input data-i="'+i+'" data-k="n" value="'+esc(a.n)+'" aria-label="Appliance name"></td>'+
+  '<td><input data-i="'+i+'" data-k="w" type="number" min="0" value="'+a.w+'" aria-label="Watts"></td>'+
+  '<td><input data-i="'+i+'" data-k="h" type="number" min="0" max="24" step="0.5" value="'+a.h+'" aria-label="Hours per day"></td>'+
+  '<td class="n" id="k'+i+'"></td><td class="n" id="m'+i+'"></td><td><button data-del="'+i+'" aria-label="Remove">✕</button></td></tr>';
+ }).join('');
+}
+function drawPlot(){
+ var m=model,all=m.te.map(function(d){return d.y}).concat(m.pr),lo=Math.min.apply(null,all)-10,hi=Math.max.apply(null,all)+10;
+ var X=function(v){return 44+(v-lo)/(hi-lo)*300},Y=function(v){return 256-(v-lo)/(hi-lo)*236};
+ var s='<line x1="44" y1="256" x2="344" y2="256" stroke="var(--line)"/><line x1="44" y1="20" x2="44" y2="256" stroke="var(--line)"/>';
+ s+='<line x1="'+X(lo)+'" y1="'+Y(lo)+'" x2="'+X(hi)+'" y2="'+Y(hi)+'" stroke="var(--amber)" stroke-width="2" stroke-dasharray="5 4"/>';
+ m.te.forEach(function(d,i){s+='<circle cx="'+X(d.y).toFixed(1)+'" cy="'+Y(m.pr[i]).toFixed(1)+'" r="3.5" fill="var(--teal)" fill-opacity=".7"/>'});
+ s+='<text x="194" y="288" text-anchor="middle" font-size="12" fill="var(--mute)">Actual kWh/month</text><text transform="translate(12 140) rotate(-90)" text-anchor="middle" font-size="12" fill="var(--mute)">Predicted kWh/month</text>';
+ s+='<text x="44" y="272" font-size="11" fill="var(--mute)">'+Math.round(lo)+'</text><text x="344" y="272" text-anchor="end" font-size="11" fill="var(--mute)">'+Math.round(hi)+'</text>';
+ $('plot').innerHTML=s;
+}
+function update(){
+ var rate=+$('rate').value||0,budget=+$('budget').value||0,size=+$('size').value||1,temp=+$('temp').value||30;
+ var total=0;apps.forEach(function(a){total+=a.w*a.h*DAYS/1000});
+ var bill=total*rate;
+ $('kwh').innerHTML=fmt(total)+' <small>kWh/month</small>';
+ $('bill').innerHTML='₱'+fmt(bill,0)+' <small>per month</small>';
+ $('budgetMsg').innerHTML=budget>0?(bill<=budget?'<span class="ok">₱'+fmt(budget-bill,0)+' under your budget.</span>':'<span class="warn">₱'+fmt(bill-budget,0)+' over your budget.</span>'):'';
+ apps.forEach(function(a,i){var e=$('k'+i);if(e)e.textContent=fmt(a.w*a.h*DAYS/1000)});
+ train();
+ if(!model){['shares','coef','kpis','plot'].forEach(function(i){$(i).innerHTML=''});$('tip').textContent='Add an appliance to train the model.';$('pred').innerHTML='0 <small>kWh predicted</small>';$('predNote').textContent='';return}
+ var c=model.c,contrib=apps.map(function(a,i){return{n:a.n,w:a.w,h:a.h,coef:c[3+i],k:Math.max(0,c[3+i]*a.h),i:i}});
+ var appSum=contrib.reduce(function(s,x){return s+x.k},0),ranked=contrib.slice().sort(function(a,b){return b.k-a.k});
+ contrib.forEach(function(x){var e=$('m'+x.i);if(e)e.textContent=fmt(x.k)});
+ $('shares').innerHTML=ranked.map(function(a,r){var p=appSum?a.k/appSum*100:0;
+  return '<div class="share"><span>'+(r+1)+'. '+esc(a.n)+'</span><div class="bar"><i style="width:'+p+'%"></i></div><span class="n" style="text-align:right">'+fmt(p,0)+'%</span></div>'}).join('');
+ var top=ranked[0],rr=top.h>0?top.coef*DAYS/(DAYS)*1:0;
+ $('tip').textContent=top.k>0?'The regression ranks '+top.n+' first: about '+fmt(top.k)+' kWh/month ('+fmt(top.k*rate,0)+' pesos). One hour less per day would save roughly '+fmt(top.coef)+' kWh (₱'+fmt(top.coef*rate,0)+') a month.':'Enter watts and hours to see the ranking.';
+ var pred=Math.max(0,c[0]+c[1]*size+c[2]*temp+appSum);
+ $('pred').innerHTML=fmt(pred)+' <small>kWh predicted</small>';
+ $('predNote').textContent='Predicted bill: ₱'+fmt(pred*rate,0)+'. Appliances contribute '+fmt(appSum)+' kWh; household size and temperature add the rest.';
+ $('kpis').innerHTML='<div><b>'+model.r2.toFixed(3)+'</b><span class="note">R² (test)</span></div><div><b>'+fmt(model.rmse)+'</b><span class="note">RMSE (kWh)</span></div><div><b>'+fmt(model.mae)+'</b><span class="note">MAE (kWh)</span></div>';
+ var rows=ranked.map(function(a){return '<tr><td>'+esc(a.n)+' <span class="note">('+a.w+' W)</span></td><td class="n">'+a.coef.toFixed(2)+'</td><td class="n">'+fmt(a.k)+'</td></tr>'});
+ rows.push('<tr><td>Household size (per person)</td><td class="n">'+c[1].toFixed(2)+'</td><td class="n">'+fmt(c[1]*size)+'</td></tr>');
+ rows.push('<tr><td>Temperature (per °C)</td><td class="n">'+c[2].toFixed(2)+'</td><td class="n">'+fmt(c[2]*temp)+'</td></tr>');
+ rows.push('<tr><td>Intercept</td><td class="n">'+c[0].toFixed(2)+'</td><td class="n">'+fmt(c[0])+'</td></tr>');
+ $('coef').innerHTML='<tr><th>Feature</th><th class="n" style="text-align:right">kWh/mo per unit</th><th class="n" style="text-align:right">Your kWh/mo</th></tr>'+rows.join('');
+ drawPlot();
+}
+$('rows').addEventListener('input',function(e){var t=e.target,i=t.dataset.i;if(i==null)return;apps[i][t.dataset.k]=t.dataset.k==='n'?t.value:(+t.value||0);update()});
+$('rows').addEventListener('click',function(e){var d=e.target.dataset.del;if(d==null)return;apps.splice(+d,1);renderRows();update()});
+$('add').onclick=function(){apps.push({n:'New appliance',w:100,h:1});renderRows();update()};
+['rate','budget','size','temp'].forEach(function(id){$(id).addEventListener('input',update)});
+$('retrain').onclick=function(){seed=Math.floor(Math.random()*1e6);update()};
+renderRows();update();
+})();
+</script>
+</body>
+</html>
