@@ -7,7 +7,8 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 const int kCycleDays = 30; // one billing cycle: Day 1 to Day 30
-const int kSampleDays = 30; // sample dataset logs Day 1-30 so the Days 16-30 test set exists
+const int kSampleDays =
+    30; // sample dataset logs Day 1-30 so the Days 16-30 test set exists
 
 void main() => runApp(const WattTrackApp());
 
@@ -177,7 +178,7 @@ EvalResult? evaluateWattTrack(List<Offset> all30Days) {
 
   final fit = fitLine(train);
   if (fit == null) {
-    print('Not enough data points to fit.');
+    debugPrint('Not enough data points to fit.');
     return null;
   }
 
@@ -210,10 +211,10 @@ EvalResult? evaluateWattTrack(List<Offset> all30Days) {
   sw.stop();
   final avgMs = sw.elapsedMicroseconds / 1000.0 / runs;
 
-  print('MAE (kWh): ${mae.toStringAsFixed(4)}');
-  print('RMSE (kWh): ${rmse.toStringAsFixed(4)}');
-  print('Test R^2: ${r2Test.toStringAsFixed(4)}');
-  print('Avg Runtime (ms): ${avgMs.toStringAsFixed(4)}');
+  debugPrint('MAE (kWh): ${mae.toStringAsFixed(4)}');
+  debugPrint('RMSE (kWh): ${rmse.toStringAsFixed(4)}');
+  debugPrint('Test R^2: ${r2Test.toStringAsFixed(4)}');
+  debugPrint('Avg Runtime (ms): ${avgMs.toStringAsFixed(4)}');
   return EvalResult(mae, rmse, r2Test, avgMs);
 }
 
