@@ -7,8 +7,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 const int kCycleDays = 30; // one billing cycle: Day 1 to Day 30
-const int kSampleDays =
-    20; // sample dataset logs Day 1-20 (set 30 for a full cycle)
+const int kSampleDays = 30; // sample dataset logs Day 1-30 so the Days 16-30 test set exists
 
 void main() => runApp(const WattTrackApp());
 
@@ -160,6 +159,62 @@ Fit? fitLine(List<Offset> p) {
   if (sxx == 0) return null;
   final b1 = sxy / sxx;
   return Fit(my - b1 * mx, b1, syy == 0 ? 1 : sxy * sxy / (sxx * syy));
+}
+
+// ===================== MODEL EVALUATION =====================
+class EvalResult {
+  EvalResult(this.mae, this.rmse, this.r2, this.avgMs);
+  final double mae, rmse, r2, avgMs;
+}
+
+/// Train on Days 1-15, test on Days 16-30; returns MAE, RMSE, test R^2 and
+/// the average fitting runtime over 1,000 runs. Needs the full 30 days.
+EvalResult? evaluateWattTrack(List<Offset> all30Days) {
+  if (all30Days.length < 30) return null; // not enough days to split 15/15
+  // 1. Train on Days 1-15, test on Days 16-30
+  final train = all30Days.sublist(0, 15);
+  final test = all30Days.sublist(15, 30);
+
+  final fit = fitLine(train);
+  if (fit == null) {
+    print('Not enough data points to fit.');
+    return null;
+  }
+
+  // 2. Compute MAE, RMSE, and R^2 on the test set
+  final n = test.length;
+  final meanY = test.fold(0.0, (s, p) => s + p.dy) / n;
+
+  double sumAbsErr = 0;
+  double sumSqErr = 0;
+  double sumTotSq = 0;
+
+  for (final p in test) {
+    final yHat = fit.b1 * p.dx + fit.b0;
+    final err = p.dy - yHat;
+    sumAbsErr += err.abs();
+    sumSqErr += err * err;
+    sumTotSq += (p.dy - meanY) * (p.dy - meanY);
+  }
+
+  final mae = sumAbsErr / n;
+  final rmse = sqrt(sumSqErr / n);
+  final r2Test = sumTotSq == 0 ? 1.0 : 1.0 - (sumSqErr / sumTotSq);
+
+  // 3. Measure average runtime over 1,000 runs
+  const runs = 1000;
+  final sw = Stopwatch()..start();
+  for (var i = 0; i < runs; i++) {
+    fitLine(all30Days);
+  }
+  sw.stop();
+  final avgMs = sw.elapsedMicroseconds / 1000.0 / runs;
+
+  print('MAE (kWh): ${mae.toStringAsFixed(4)}');
+  print('RMSE (kWh): ${rmse.toStringAsFixed(4)}');
+  print('Test R^2: ${r2Test.toStringAsFixed(4)}');
+  print('Avg Runtime (ms): ${avgMs.toStringAsFixed(4)}');
+  return EvalResult(mae, rmse, r2Test, avgMs);
 }
 
 // ===================== APP STATE (Register / Limit / Log / Alerts / Forecast) =====================
@@ -1068,6 +1123,8 @@ class DashboardTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
+        EvalCard(s),
+        const SizedBox(height: 12),
         Text('High-consumption appliances', style: tt.titleLarge),
         for (var i = 0; i < ranked.length; i++)
           Padding(
@@ -1101,6 +1158,89 @@ class DashboardTab extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+class EvalCard extends StatefulWidget {
+  const EvalCard(this.s, {super.key});
+  final WattStore s;
+  @override
+  State<EvalCard> createState() => _EvalCardState();
+}
+
+class _EvalCardState extends State<EvalCard> {
+  EvalResult? res;
+  String? note;
+
+  void _run() {
+    final pts = widget.s.features;
+    final r = evaluateWattTrack(pts);
+    setState(() {
+      res = r;
+      note = r == null
+          ? 'Needs logs for all 30 days (you have ${pts.length}).'
+          : null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final r = res;
+    Widget m(String label, String value) => Padding(
+      padding: const EdgeInsets.only(right: 20, top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            value,
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+          ),
+          Text(
+            label,
+            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+          ),
+        ],
+      ),
+    );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Model evaluation',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            Text(
+              'Trains on Days 1-15 and tests on Days 16-30.',
+              style: TextStyle(color: cs.onSurfaceVariant),
+            ),
+            const SizedBox(height: 8),
+            FilledButton.tonalIcon(
+              icon: const Icon(Icons.speed),
+              label: const Text('Run evaluation'),
+              onPressed: _run,
+            ),
+            if (note != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(note!, style: TextStyle(color: cs.error)),
+              ),
+            if (r != null)
+              Wrap(
+                children: [
+                  m('MAE (kWh)', r.mae.toStringAsFixed(4)),
+                  m('RMSE (kWh)', r.rmse.toStringAsFixed(4)),
+                  m('Test R\u00b2', r.r2.toStringAsFixed(4)),
+                  m('Avg runtime (ms)', r.avgMs.toStringAsFixed(4)),
+                ],
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
